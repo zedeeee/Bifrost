@@ -1,0 +1,25 @@
+# Build artifacts
+build/
+dist/
+*.dll
+*.o
+*.obj
+*.lib
+*.exp
+*.pdb
+*.ilk
+
+# Local test logs & scratch
+scratch/
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# IDE / OS
+.vscode/
+.vs/
+.DS_Store
+Thumbs.db

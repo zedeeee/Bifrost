@@ -1,0 +1,66 @@
+#pragma once
+
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+
+#include <windows.h>
+#include <objbase.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// Target singleton factory reference-counting semantics.
+// Use Bifrost_ProbeRefCountByPid() first if the target factory contract is unknown.
+#define BIFROST_FLAG_NONE          0x00000000u
+#define BIFROST_FLAG_BORROWED_PTR  0x00000001u  // Factory returns borrowed pointer (do NOT Release pUnk)
+#define BIFROST_FLAG_ADDREFED_PTR  0x00000002u  // Factory returns AddRef'd pointer (Release pUnk after QI)
+
+typedef struct BifrostTargetSpec {
+    uint32_t       structSize;     // Must be sizeof(BifrostTargetSpec) (24 bytes on x64)
+    uint32_t       flags;          // BIFROST_FLAG_*
+    const wchar_t* moduleName;     // Loaded module name inside target process (UTF-16, < 128 chars)
+    const char*    factorySymbol;  // Exported factory symbol: HRESULT (*)(IUnknown**) (< 256 chars)
+} BifrostTargetSpec;
+
+// Marshal an IDispatch proxy from the target STA thread owning hwnd.
+// Returns S_OK and an AddRef'd IDispatch* in *ppDisp on success.
+HRESULT __stdcall Bifrost_ConnectByHwnd(
+    HWND hwnd,
+    const BifrostTargetSpec* spec,
+    DWORD timeoutMs,
+    IDispatch** ppDisp
+);
+
+// Locate the main visible top-level window of pid and marshal an IDispatch proxy from its STA thread.
+// Returns S_OK and an AddRef'd IDispatch* in *ppDisp on success.
+HRESULT __stdcall Bifrost_ConnectByPid(
+    DWORD pid,
+    const BifrostTargetSpec* spec,
+    DWORD timeoutMs,
+    IDispatch** ppDisp
+);
+
+// Non-destructive self-balancing diagnostic probe to determine whether the target factory
+// AddRefs its returned pointer (r3 == r1 + 1) or returns a borrowed reference (r3 == r1).
+HRESULT __stdcall Bifrost_ProbeRefCountByPid(
+    DWORD pid,
+    const BifrostTargetSpec* spec,
+    DWORD timeoutMs,
+    uint32_t* outR1,
+    uint32_t* outR2,
+    uint32_t* outR3,
+    uint32_t* outR4
+);
+
+// Retrieve the last diagnostic error message (UTF-16, NUL-terminated).
+void __stdcall Bifrost_GetLastErrorMsg(
+    wchar_t* buf,
+    int bufLen
+);
+
+#ifdef __cplusplus
+}
+#endif

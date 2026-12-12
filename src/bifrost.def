@@ -1,0 +1,6 @@
+LIBRARY Bifrost64
+EXPORTS
+    Bifrost_ConnectByHwnd
+    Bifrost_ConnectByPid
+    Bifrost_ProbeRefCountByPid
+    Bifrost_GetLastErrorMsg
