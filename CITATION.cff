@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+title: "Bifrost"
+message: "If you use Bifrost in your software, documentation, or research, please cite it using the metadata below."
+type: software
+authors:
+  - alias: "zedeeee"
+repository-code: "https://github.com/zedeeee/Bifrost"
+url: "https://github.com/zedeeee/Bifrost"
+license: Apache-2.0
+version: "0.1.0"
+date-released: "2026-12-12"
+abstract: "A minimal x64 Win32 STA COM apartment crossing bridge for acquiring isolated per-instance IDispatch proxies."

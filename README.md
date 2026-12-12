@@ -103,9 +103,39 @@ finally:
     pythoncom.CoUninitialize()
 ```
 
+## Citation & Attribution
+
+Official binary builds strictly enforce the exact module filename `Bifrost64.dll` at `DllMain` load time. When integrating or redistributing Bifrost, preserve [`NOTICE`](NOTICE) and attribute the project using one of the formats below:
+
+### Product / About / Credits
+
+```text
+Powered by Bifrost (https://github.com/zedeeee/Bifrost) by zedeeee, licensed under Apache-2.0.
+```
+
+### Markdown / Documentation
+
+```markdown
+Built with [Bifrost](https://github.com/zedeeee/Bifrost) by zedeeee (Apache-2.0).
+```
+
+### BibTeX
+
+Machine-readable metadata is also provided in [`CITATION.cff`](CITATION.cff) (supported natively by GitHub's *Cite this repository* menu):
+
+```bibtex
+@software{zedeeee_bifrost_2026,
+  author  = {zedeeee},
+  title   = {{Bifrost}: Minimal x64 Win32 STA COM Apartment Crossing Bridge},
+  year    = {2026},
+  version = {0.1.0},
+  url     = {https://github.com/zedeeee/Bifrost},
+  license = {Apache-2.0}
+}
+```
+
 ## License
 
-- **Core Source & Binary (`Bifrost64.dll`)**: Proprietary — free unmodified redistribution with mandatory attribution; renaming, tampering, or reverse engineering is prohibited. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
-- **SDK Header & Bindings (`include/bifrost.h`, `bindings/*`)**: [Apache License 2.0](LICENSE-SDK) (requires preserving [`NOTICE`](NOTICE)).
+Licensed under the [Apache License, Version 2.0](LICENSE). Official binary distributions strictly require keeping the module filename `Bifrost64.dll` unmodified at runtime (`DllMain` check) and preserving the attribution notice in [`NOTICE`](NOTICE) per Section 4(d) of the license.
 
 Copyright (c) 2026 **zedeeee** · Co-engineered with **Gemini (Antigravity)**.

@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026 zedeeee
+# SPDX-License-Identifier: Apache-2.0
 """
 Bifrost Python x64 Binding (ctypes + pywin32).
 Acquires isolated per-instance IDispatch proxies across Windows STA apartment boundaries.

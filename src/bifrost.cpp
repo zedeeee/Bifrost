@@ -1,3 +1,6 @@
+// Copyright (c) 2026 zedeeee
+// SPDX-License-Identifier: Apache-2.0
+//
 // bifrost.cpp
 // Bifrost64.dll - Minimal Win64 STA COM apartment crossing bridge.
 // Single-binary Host + Agent communicating over a bounded Overlapped Duplex Named Pipe.

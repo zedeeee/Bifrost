@@ -1,4 +1,6 @@
 #Requires AutoHotkey v2.0
+; Copyright (c) 2026 zedeeee
+; SPDX-License-Identifier: Apache-2.0
 
 /**
  * Bifrost AHK v2 Binding
