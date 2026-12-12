@@ -1,5 +1,7 @@
 # Bifrost
 
+English | [简体中文](README.zh-CN.md)
+
 > *Nine realms, one crossing.*
 
 A minimal x64 Win32 STA COM apartment bridge for acquiring isolated per-instance `IDispatch` proxies when multiple out-of-process servers share a single ProgID in the Running Object Table (ROT).
@@ -110,13 +112,13 @@ Official binary builds strictly enforce the exact module filename `Bifrost64.dll
 ### Product / About / Credits
 
 ```text
-Powered by Bifrost (https://github.com/zedeeee/Bifrost) by zedeeee, licensed under Apache-2.0.
+Powered by Bifrost (https://github.com/zedeeee/Bifrost) by zedeeee (co-engineered with Gemini / Antigravity), licensed under Apache-2.0.
 ```
 
 ### Markdown / Documentation
 
 ```markdown
-Built with [Bifrost](https://github.com/zedeeee/Bifrost) by zedeeee (Apache-2.0).
+Built with [Bifrost](https://github.com/zedeeee/Bifrost) by zedeeee (co-engineered with Gemini / Antigravity, Apache-2.0).
 ```
 
 ### BibTeX
