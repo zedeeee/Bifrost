@@ -6,6 +6,7 @@
  * and transient failure cooldown.
  */
 class BifrostBridge {
+    static SPEC_SIGNATURE    := 0x0054534F52464942 ; "BIFROST\0"
     static FLAG_NONE         := 0
     static FLAG_BORROWED_PTR := 1
     static FLAG_ADDREFED_PTR := 2
@@ -47,16 +48,18 @@ class BifrostBridge {
         this._sym_buf := Buffer(sym_bytes, 0)
         StrPut(factory_symbol, this._sym_buf, "CP0")
 
-        ; struct BifrostTargetSpec (x64 = 24 bytes):
-        ;   0: uint32 structSize (24)
-        ;   4: uint32 flags
-        ;   8: const wchar_t* moduleName
-        ;  16: const char*    factorySymbol
-        this._spec_buf := Buffer(24, 0)
-        NumPut("UInt", 24, this._spec_buf, 0)
-        NumPut("UInt", flags, this._spec_buf, 4)
-        NumPut("Ptr", this._mod_buf.Ptr, this._spec_buf, 8)
-        NumPut("Ptr", this._sym_buf.Ptr, this._spec_buf, 16)
+        ; struct BifrostTargetSpec (x64 = 32 bytes):
+        ;   0: uint64 signature ("BIFROST\0")
+        ;   8: uint32 structSize (32)
+        ;  12: uint32 flags
+        ;  16: const wchar_t* moduleName
+        ;  24: const char*    factorySymbol
+        this._spec_buf := Buffer(32, 0)
+        NumPut("UInt64", BifrostBridge.SPEC_SIGNATURE, this._spec_buf, 0)
+        NumPut("UInt", 32, this._spec_buf, 8)
+        NumPut("UInt", flags, this._spec_buf, 12)
+        NumPut("Ptr", this._mod_buf.Ptr, this._spec_buf, 16)
+        NumPut("Ptr", this._sym_buf.Ptr, this._spec_buf, 24)
     }
 
     get_last_error() {

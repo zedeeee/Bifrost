@@ -14,6 +14,7 @@ When several instances of an out-of-process STA COM server run concurrently unde
 - **Zero shared segments**: Exchanges target descriptors and `OBJREF` streams over a short-lived, nonce-scoped Overlapped Duplex Named Pipe (`\\.\pipe\BifrostSta_<PID>_<NONCE>`).
 - **Bounded & rollback-safe**: Enforces strict `timeoutMs` deadlines (`RPC_E_TIMEOUT`), calls `CancelIoEx` on timeout, rolls back undelivered marshals via `CoReleaseMarshalData`, and nudges immediate unmap via `WM_NULL`.
 - **Zero external runtime dependencies**: Links only against standard Windows system libraries and UCRT.
+- **Module & ABI integrity**: Enforces exact binary filename (`Bifrost64.dll`) at `DllMain` and requires the 8-byte `"BIFROST\0"` signature (`BIFROST_SPEC_SIGNATURE`) in `BifrostTargetSpec`.
 
 ## Architecture
 
@@ -104,4 +105,7 @@ finally:
 
 ## License
 
-[MIT](LICENSE)
+- **Core Source & Binary (`Bifrost64.dll`)**: Proprietary — free unmodified redistribution with mandatory attribution; renaming, tampering, or reverse engineering is prohibited. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
+- **SDK Header & Bindings (`include/bifrost.h`, `bindings/*`)**: [Apache License 2.0](LICENSE-SDK) (requires preserving [`NOTICE`](NOTICE)).
+
+Copyright (c) 2026 **zedeeee** · Co-engineered with **Gemini (Antigravity)**.

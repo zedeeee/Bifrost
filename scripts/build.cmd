@@ -3,9 +3,11 @@ setlocal
 
 set "ROOT=%~dp0.."
 set "SRC=%ROOT%\src\bifrost.cpp"
+set "RC=%ROOT%\src\bifrost.rc"
 set "DEF=%ROOT%\src\bifrost.def"
 set "BUILDDIR=%ROOT%\build"
 set "OBJ=%BUILDDIR%\bifrost.o"
+set "RES=%BUILDDIR%\bifrost.res"
 set "OUT=%BUILDDIR%\Bifrost64.dll"
 
 if not exist "%BUILDDIR%" mkdir "%BUILDDIR%"
@@ -13,26 +15,33 @@ if not exist "%BUILDDIR%" mkdir "%BUILDDIR%"
 where cl >nul 2>&1
 if %errorlevel%==0 (
     echo [MSVC] Building %OUT% ...
-    cl /nologo /LD /MT /O2 /W4 /EHsc- /GR- /DUNICODE /D_UNICODE /I"%ROOT%\include" "%SRC%" /link /DEF:"%DEF%" /OUT:"%OUT%" ole32.lib user32.lib advapi32.lib kernel32.lib
+    rc /nologo /fo "%RES%" "%RC%"
     if errorlevel 1 exit /b 1
+    cl /nologo /LD /MT /O2 /W4 /EHsc- /GR- /DUNICODE /D_UNICODE /I"%ROOT%\include" "%SRC%" "%RES%" /link /DEF:"%DEF%" /OUT:"%OUT%" ole32.lib user32.lib advapi32.lib kernel32.lib
+    if errorlevel 1 exit /b 1
+    del /q "%RES%" 2>nul
     echo [OK] Built %OUT%
     exit /b 0
 )
 
 set "GCC=C:\mingw64\bin\gcc.exe"
 set "GPP=C:\mingw64\bin\g++.exe"
+set "WINDRES=C:\mingw64\bin\windres.exe"
 if not exist "%GPP%" (
     for /f "delims=" %%i in ('where g++ 2^>nul') do set "GPP=%%i"
     for /f "delims=" %%i in ('where gcc 2^>nul') do set "GCC=%%i"
+    for /f "delims=" %%i in ('where windres 2^>nul') do set "WINDRES=%%i"
 )
 
 if exist "%GPP%" (
     echo [MinGW-w64] Building %OUT% ...
+    "%WINDRES%" "%RC%" -O coff -o "%RES%"
+    if errorlevel 1 exit /b 1
     "%GPP%" -c -O2 -fno-exceptions -fno-rtti -Wall -Wextra -DUNICODE -D_UNICODE -I"%ROOT%\include" "%SRC%" -o "%OBJ%"
     if errorlevel 1 exit /b 1
-    "%GCC%" -shared -s -static-libgcc "%OBJ%" "%DEF%" -o "%OUT%" -lole32 -luuid -luser32 -ladvapi32 -lkernel32 -Wl,--enable-stdcall-fixup
+    "%GCC%" -shared -s -static-libgcc "%OBJ%" "%RES%" "%DEF%" -o "%OUT%" -lole32 -luuid -luser32 -ladvapi32 -lkernel32 -Wl,--enable-stdcall-fixup
     if errorlevel 1 exit /b 1
-    del /q "%OBJ%" 2>nul
+    del /q "%OBJ%" "%RES%" 2>nul
     echo [OK] Built %OUT%
     exit /b 0
 )

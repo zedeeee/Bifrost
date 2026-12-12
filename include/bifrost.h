@@ -12,6 +12,9 @@
 extern "C" {
 #endif
 
+// Required 8-byte ASCII signature ("BIFROST\0" little-endian) in BifrostTargetSpec.signature.
+#define BIFROST_SPEC_SIGNATURE     0x0054534F52464942ULL
+
 // Target singleton factory reference-counting semantics.
 // Use Bifrost_ProbeRefCountByPid() first if the target factory contract is unknown.
 #define BIFROST_FLAG_NONE          0x00000000u
@@ -19,7 +22,8 @@ extern "C" {
 #define BIFROST_FLAG_ADDREFED_PTR  0x00000002u  // Factory returns AddRef'd pointer (Release pUnk after QI)
 
 typedef struct BifrostTargetSpec {
-    uint32_t       structSize;     // Must be sizeof(BifrostTargetSpec) (24 bytes on x64)
+    uint64_t       signature;      // Must equal BIFROST_SPEC_SIGNATURE ("BIFROST\0")
+    uint32_t       structSize;     // Must be sizeof(BifrostTargetSpec) (32 bytes on x64)
     uint32_t       flags;          // BIFROST_FLAG_*
     const wchar_t* moduleName;     // Loaded module name inside target process (UTF-16, < 128 chars)
     const char*    factorySymbol;  // Exported factory symbol: HRESULT (*)(IUnknown**) (< 256 chars)

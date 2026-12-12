@@ -52,6 +52,23 @@ static volatile LONG g_inFlight    = 0;
 static volatile LONG g_lastNonce   = 0;
 static volatile LONG g_triggerMsg  = 0;
 
+static bool VerifySelfModuleName(HMODULE hMod) {
+    if (!hMod) {
+        return false;
+    }
+    wchar_t path[MAX_PATH];
+    DWORD len = GetModuleFileNameW(hMod, path, MAX_PATH);
+    if (len == 0 || len >= MAX_PATH) {
+        return false;
+    }
+    const wchar_t* slash1 = wcsrchr(path, L'\\');
+    const wchar_t* slash2 = wcsrchr(path, L'/');
+    const wchar_t* base = path;
+    if (slash1 && slash1 + 1 > base) base = slash1 + 1;
+    if (slash2 && slash2 + 1 > base) base = slash2 + 1;
+    return _wcsicmp(base, L"Bifrost64.dll") == 0;
+}
+
 static UINT GetTriggerMessage() {
     LONG msg = InterlockedCompareExchange(&g_triggerMsg, 0, 0);
     if (msg == 0) {
@@ -466,7 +483,8 @@ static LRESULT CALLBACK GetMsgProc(int code, WPARAM wParam, LPARAM lParam) {
             pMsg->wParam  = 0;
             pMsg->lParam  = 0;
 
-            if (nonce != 0 && InterlockedExchange(&g_lastNonce, static_cast<LONG>(nonce)) != static_cast<LONG>(nonce)) {
+            if (VerifySelfModuleName(g_hModule) && nonce != 0 &&
+                InterlockedExchange(&g_lastNonce, static_cast<LONG>(nonce)) != static_cast<LONG>(nonce)) {
                 if (InterlockedCompareExchange(&g_inFlight, 1, 0) == 0) {
                     ExecuteAgentTransaction(nonce);
                     InterlockedExchange(&g_inFlight, 0);
@@ -541,9 +559,17 @@ static HRESULT ValidateAndBuildRequest(
     RequestMode mode,
     BifrostRequestPacket* outReq
 ) {
+    if (!VerifySelfModuleName(g_hModule)) {
+        SetLastErrorMsg(L"Module filename integrity check failed (must be Bifrost64.dll)");
+        return E_ACCESSDENIED;
+    }
     if (!spec) {
         SetLastErrorMsg(L"spec pointer is null");
         return E_INVALIDARG;
+    }
+    if (spec->signature != BIFROST_SPEC_SIGNATURE) {
+        SetLastErrorMsg(L"Invalid BifrostTargetSpec signature (expected BIFROST)");
+        return E_ACCESSDENIED;
     }
     if (spec->structSize != sizeof(BifrostTargetSpec)) {
         SetLastErrorMsg(L"spec->structSize mismatch (got %lu, expected %lu)",
@@ -858,6 +884,9 @@ extern "C" {
 
 BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID /*lpvReserved*/) {
     if (fdwReason == DLL_PROCESS_ATTACH) {
+        if (!VerifySelfModuleName(hinstDLL)) {
+            return FALSE;
+        }
         g_hModule = hinstDLL;
         DisableThreadLibraryCalls(hinstDLL);
     }

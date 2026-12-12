@@ -11,6 +11,7 @@ import struct
 import pythoncom
 import win32com.client
 
+BIFROST_SPEC_SIGNATURE = 0x0054534F52464942  # b"BIFROST\0" little-endian
 BIFROST_FLAG_NONE = 0x00000000
 BIFROST_FLAG_BORROWED_PTR = 0x00000001
 BIFROST_FLAG_ADDREFED_PTR = 0x00000002
@@ -18,6 +19,7 @@ BIFROST_FLAG_ADDREFED_PTR = 0x00000002
 
 class BifrostTargetSpec(ctypes.Structure):
     _fields_ = [
+        ("signature", ctypes.c_uint64),
         ("structSize", ctypes.c_uint32),
         ("flags", ctypes.c_uint32),
         ("moduleName", ctypes.c_wchar_p),
@@ -88,6 +90,7 @@ class BifrostBridge:
         self._module_name = module_name
         self._factory_symbol = factory_symbol.encode("ascii")
         self._spec = BifrostTargetSpec(
+            signature=BIFROST_SPEC_SIGNATURE,
             structSize=ctypes.sizeof(BifrostTargetSpec),
             flags=flags,
             moduleName=self._module_name,
