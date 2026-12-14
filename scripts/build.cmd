@@ -17,7 +17,7 @@ if %errorlevel%==0 (
     echo [MSVC] Building %OUT% ...
     rc /nologo /fo "%RES%" "%RC%"
     if errorlevel 1 exit /b 1
-    cl /nologo /LD /MT /O2 /W4 /EHsc- /GR- /DUNICODE /D_UNICODE /I"%ROOT%\include" "%SRC%" "%RES%" /link /DEF:"%DEF%" /OUT:"%OUT%" ole32.lib user32.lib advapi32.lib kernel32.lib
+    cl /nologo /LD /MT /O2 /W4 /EHsc- /GR- /guard:cf /sdl /D_CRT_SECURE_NO_WARNINGS /DUNICODE /D_UNICODE /I"%ROOT%\include" "%SRC%" "%RES%" /link /DEF:"%DEF%" /OUT:"%OUT%" /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA ole32.lib user32.lib advapi32.lib kernel32.lib bcrypt.lib
     if errorlevel 1 exit /b 1
     del /q "%RES%" 2>nul
     echo [OK] Built %OUT%
@@ -37,9 +37,9 @@ if exist "%GPP%" (
     echo [MinGW-w64] Building %OUT% ...
     "%WINDRES%" "%RC%" -O coff -o "%RES%"
     if errorlevel 1 exit /b 1
-    "%GPP%" -c -O2 -fno-exceptions -fno-rtti -Wall -Wextra -DUNICODE -D_UNICODE -I"%ROOT%\include" "%SRC%" -o "%OBJ%"
+    "%GPP%" -c -O2 -fno-exceptions -fno-rtti -fstack-protector-strong -Wall -Wextra -DUNICODE -D_UNICODE -I"%ROOT%\include" "%SRC%" -o "%OBJ%"
     if errorlevel 1 exit /b 1
-    "%GCC%" -shared -s -static-libgcc "%OBJ%" "%RES%" "%DEF%" -o "%OUT%" -lole32 -luuid -luser32 -ladvapi32 -lkernel32 -Wl,--enable-stdcall-fixup
+    "%GCC%" -shared -s -static-libgcc "%OBJ%" "%RES%" "%DEF%" -o "%OUT%" -Wl,-Bstatic -lssp -Wl,-Bdynamic -lole32 -luuid -luser32 -ladvapi32 -lkernel32 -lbcrypt -Wl,--dynamicbase,--nxcompat,--high-entropy-va
     if errorlevel 1 exit /b 1
     del /q "%OBJ%" "%RES%" 2>nul
     echo [OK] Built %OUT%
