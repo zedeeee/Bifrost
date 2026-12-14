@@ -1086,7 +1086,7 @@ static HRESULT BuildCurrentUserPipeSecurityDescriptor(bool allowLowIl, PSECURITY
     int fmtLen = _snwprintf(
         sddl,
         511,
-        L"D:P(A;;GA;;;SY)(A;;GRGW;;;%s)S:(ML;;NW;;;%s)",
+        L"D:P(A;;GA;;;SY)(A;;GRGW;;;%ls)S:(ML;;NW;;;%ls)",
         sidStr,
         ilLabel
     );
@@ -1443,18 +1443,20 @@ static HRESULT MarshalFromWindow(
         return hr;
     }
 
-    // Pre-allocate payload buffer and IStream BEFORE sending ACK so Host never drops
-    // ownership of a marshaled OBJREF after sending 0xAC.
-    uint8_t* payloadBuf = static_cast<uint8_t*>(HeapAlloc(GetProcessHeap(), 0, kMaxObjRefBytes));
-    if (!payloadBuf) {
-        SetLastErrorMsg(L"HeapAlloc failed for OBJREF buffer");
-        return E_OUTOFMEMORY;
+    // Fail fast before creating pipe/hook if caller thread has not initialized COM.
+    APTTYPE aptType = APTTYPE_CURRENT;
+    APTTYPEQUALIFIER aptQual = APTTYPEQUALIFIER_NONE;
+    hr = CoGetApartmentType(&aptType, &aptQual);
+    if (FAILED(hr)) {
+        SetLastErrorMsg(L"Caller thread has not initialized COM (call CoInitializeEx first)");
+        return (hr == CO_E_NOTINITIALIZED) ? CO_E_NOTINITIALIZED : hr;
     }
 
+    // Pre-allocate and lock stream buffer BEFORE sending 0xAC ACK so Host receives
+    // OBJREF zero-copy directly into IStream without any post-ACK allocation or copy failure window.
     IStream* pStream = nullptr;
     hr = CreateStreamOnHGlobal(nullptr, TRUE, &pStream);
     if (FAILED(hr) || !pStream) {
-        HeapFree(GetProcessHeap(), 0, payloadBuf);
         SetLastErrorMsg(L"CreateStreamOnHGlobal failed (hr=0x%08lX)", static_cast<unsigned long>(hr));
         return FAILED(hr) ? hr : E_OUTOFMEMORY;
     }
@@ -1464,58 +1466,72 @@ static HRESULT MarshalFromWindow(
     hr = pStream->SetSize(preSz);
     if (FAILED(hr)) {
         pStream->Release();
-        HeapFree(GetProcessHeap(), 0, payloadBuf);
         SetLastErrorMsg(L"IStream::SetSize pre-allocation failed (hr=0x%08lX)", static_cast<unsigned long>(hr));
         return hr;
     }
 
+    HGLOBAL hMem = nullptr;
+    hr = GetHGlobalFromStream(pStream, &hMem);
+    if (FAILED(hr) || !hMem) {
+        pStream->Release();
+        SetLastErrorMsg(L"GetHGlobalFromStream failed (hr=0x%08lX)", static_cast<unsigned long>(hr));
+        return FAILED(hr) ? hr : E_OUTOFMEMORY;
+    }
+
+    uint8_t* pBuf = static_cast<uint8_t*>(GlobalLock(hMem));
+    if (!pBuf) {
+        DWORD err = GetLastError();
+        pStream->Release();
+        SetLastErrorMsg(L"GlobalLock failed for OBJREF stream (err=%lu)", static_cast<unsigned long>(err));
+        return HRESULT_FROM_WIN32(err);
+    }
+
     BifrostResponseHeader resp;
     ZeroMemory(&resp, sizeof(resp));
-    hr = RunHostExchange(targetHwnd, pid, tid, req, timeoutMs, &resp, payloadBuf, kMaxObjRefBytes);
+    hr = RunHostExchange(targetHwnd, pid, tid, req, timeoutMs, &resp, pBuf, kMaxObjRefBytes);
+    GlobalUnlock(hMem);
+    pBuf = nullptr;
 
     if (FAILED(hr)) {
         pStream->Release();
-        HeapFree(GetProcessHeap(), 0, payloadBuf);
         return hr;
     }
     if (resp.dataSize == 0) {
         pStream->Release();
-        HeapFree(GetProcessHeap(), 0, payloadBuf);
         SetLastErrorMsg(L"Target STA agent returned empty OBJREF for PID %lu",
                         static_cast<unsigned long>(pid));
         return E_UNEXPECTED;
     }
 
-    ULONG written = 0;
-    hr = pStream->Write(payloadBuf, resp.dataSize, &written);
-    HeapFree(GetProcessHeap(), 0, payloadBuf);
-    payloadBuf = nullptr;
+    ULARGE_INTEGER exactSz;
+    exactSz.QuadPart = resp.dataSize;
+    hr = pStream->SetSize(exactSz);
+    if (FAILED(hr)) {
+        pStream->Release();
+        SetLastErrorMsg(L"IStream::SetSize trim failed (hr=0x%08lX)", static_cast<unsigned long>(hr));
+        return hr;
+    }
 
     LARGE_INTEGER zero;
     zero.QuadPart = 0;
-    if (FAILED(hr) || written != resp.dataSize) {
+    hr = pStream->Seek(zero, STREAM_SEEK_SET, nullptr);
+    if (FAILED(hr)) {
         pStream->Release();
-        SetLastErrorMsg(L"IStream::Write failed for OBJREF (hr=0x%08lX)", static_cast<unsigned long>(hr));
-        return FAILED(hr) ? hr : E_UNEXPECTED;
+        SetLastErrorMsg(L"IStream::Seek failed (hr=0x%08lX)", static_cast<unsigned long>(hr));
+        return hr;
     }
 
-    ULARGE_INTEGER exactSz;
-    exactSz.QuadPart = resp.dataSize;
-    pStream->SetSize(exactSz);
-    pStream->Seek(zero, STREAM_SEEK_SET, nullptr);
-
+    // CoUnmarshalInterface consumes/releases MSHLFLAGS_NORMAL marshal data on both success
+    // and failure; do NOT call CoReleaseMarshalData afterward.
     IDispatch* pDisp = nullptr;
     hr = CoUnmarshalInterface(pStream, IID_IDispatch, reinterpret_cast<void**>(&pDisp));
+    pStream->Release();
     if (FAILED(hr) || !pDisp) {
-        pStream->Seek(zero, STREAM_SEEK_SET, nullptr);
-        CoReleaseMarshalData(pStream);
-        pStream->Release();
         SetLastErrorMsg(L"CoUnmarshalInterface failed for PID %lu (hr=0x%08lX)",
                         static_cast<unsigned long>(pid), static_cast<unsigned long>(hr));
         return FAILED(hr) ? hr : E_FAIL;
     }
 
-    pStream->Release();
     *ppDisp = pDisp;
     return S_OK;
 }
