@@ -94,6 +94,51 @@ if (dt < 250 || dt > 700) {
     failures += 1
 }
 
+; 7. Unknown/illegal flag bit (0x8000) -> E_INVALIDARG (0x80070057)
+unkFlagSpec := Buffer(32, 0)
+NumPut("UInt64", BifrostBridge.SPEC_SIGNATURE, unkFlagSpec, 0)
+NumPut("UInt", 32, unkFlagSpec, 8)
+NumPut("UInt", 0x8000, unkFlagSpec, 12)
+NumPut("Ptr", bridge._mod_buf.Ptr, unkFlagSpec, 16)
+NumPut("Ptr", bridge._sym_buf.Ptr, unkFlagSpec, 24)
+hrUnkFlags := DllCall(dllPath . "\Bifrost_ConnectByHwnd", "Ptr", myGui.Hwnd, "Ptr", unkFlagSpec.Ptr, "UInt", 200, "Ptr*", &pDisp, "Int") & 0xFFFFFFFF
+AssertEq("UnknownFlagBit", Format("0x{:08X}", hrUnkFlags), "0x80070057")
+
+; 8. Valid FLAG_ALLOW_LOW_IL accepted by spec validator (ProbeRefCount on missing PID reaches ERROR_NOT_FOUND)
+lowIlSpec := Buffer(32, 0)
+NumPut("UInt64", BifrostBridge.SPEC_SIGNATURE, lowIlSpec, 0)
+NumPut("UInt", 32, lowIlSpec, 8)
+NumPut("UInt", BifrostBridge.FLAG_BORROWED_PTR | BifrostBridge.FLAG_ALLOW_LOW_IL, lowIlSpec, 12)
+NumPut("Ptr", bridge._mod_buf.Ptr, lowIlSpec, 16)
+NumPut("Ptr", bridge._sym_buf.Ptr, lowIlSpec, 24)
+r1 := 0, r2 := 0, r3 := 0, r4 := 0
+hrLowIlProbe := DllCall(bridge._fn_probe_refcnt, "UInt", 999999, "Ptr", lowIlSpec.Ptr, "UInt", 200,
+    "UInt*", &r1, "UInt*", &r2, "UInt*", &r3, "UInt*", &r4, "Int") & 0xFFFFFFFF
+AssertEq("AllowLowIlFlagValid", Format("0x{:08X}", hrLowIlProbe), "0x80070490")
+
+; 9. BifrostBridge cached function pointers, get_last_error(), safe invalid HWND, and clear_dead()
+fnBoundOk := (bridge._fn_connect_hwnd != 0 && bridge._fn_connect_pid != 0 && bridge._fn_probe_refcnt != 0 && bridge._fn_get_last_err != 0)
+AssertEq("BridgeFnPtrsCached", fnBoundOk ? "OK" : "MISSING", "OK")
+
+probeRes := bridge.probe_refcount(999999, 200)
+AssertEq("BridgeProbeViaFnPtr", Format("0x{:08X}", probeRes.hr), "0x80070490")
+AssertEq("BridgeProbeErrNonEmpty", StrLen(probeRes.err) > 0 ? "NONEMPTY" : "EMPTY", "NONEMPTY")
+
+invalidHwndProxy := bridge.get_by_hwnd(0x123456, 200)
+AssertEq("BridgeInvalidHwndNoThrow", invalidHwndProxy == "" ? "EMPTY" : "NONEMPTY", "EMPTY")
+
+selfTimeoutProxy := bridge.get_by_hwnd(myGui.Hwnd, 200)
+AssertEq("BridgeConnectByHwndViaFnPtr", selfTimeoutProxy == "" ? "EMPTY" : "NONEMPTY", "EMPTY")
+lastErrMsg := bridge.get_last_error()
+AssertEq("BridgeGetLastErrorAfterTimeout", InStr(lastErrMsg, "Timed out") > 0 ? "HAS_TIMEOUT" : "MISSING", "HAS_TIMEOUT")
+
+bridge._cache[999999] := { proxy: "", ctime: 12345 }
+bridge.clear_dead()
+AssertEq("BridgeClearDeadEvictsStale", bridge._cache.Has(999999) ? "STILL_CACHED" : "EVICTED", "EVICTED")
+
+tmpBridge := BifrostBridge(dllPath, "NonExistentRealm.dll", "GetRealmSingleton", BifrostBridge.FLAG_BORROWED_PTR | BifrostBridge.FLAG_ALLOW_LOW_IL, 200)
+tmpBridge := ""
+
 myGui.Destroy()
 Log(Format("[SUMMARY] failures={}", failures))
 ExitApp(failures == 0 ? 0 : 1)
