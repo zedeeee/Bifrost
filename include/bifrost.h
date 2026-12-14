@@ -18,11 +18,15 @@ extern "C" {
 // Required 8-byte ASCII signature ("BIFROST\0" little-endian) in BifrostTargetSpec.signature.
 #define BIFROST_SPEC_SIGNATURE     0x0054534F52464942ULL
 
-// Target singleton factory reference-counting semantics.
+// Target singleton factory reference-counting semantics and pipe security policy.
 // Use Bifrost_ProbeRefCountByPid() first if the target factory contract is unknown.
-#define BIFROST_FLAG_NONE          0x00000000u
+// Note: BIFROST_FLAG_NONE (0) is treated identically to BIFROST_FLAG_BORROWED_PTR.
+// Both the caller thread and the target STA thread must already have COM initialized
+// via CoInitializeEx (e.g. COINIT_APARTMENTTHREADED for STA threads).
+#define BIFROST_FLAG_NONE          0x00000000u  // Equivalent to BIFROST_FLAG_BORROWED_PTR
 #define BIFROST_FLAG_BORROWED_PTR  0x00000001u  // Factory returns borrowed pointer (do NOT Release pUnk)
 #define BIFROST_FLAG_ADDREFED_PTR  0x00000002u  // Factory returns AddRef'd pointer (Release pUnk after QI)
+#define BIFROST_FLAG_ALLOW_LOW_IL  0x00000004u  // Relax pipe mandatory label from Medium (ME) to Low (LW)
 
 typedef struct BifrostTargetSpec {
     uint64_t       signature;      // Must equal BIFROST_SPEC_SIGNATURE ("BIFROST\0")
@@ -33,6 +37,7 @@ typedef struct BifrostTargetSpec {
 } BifrostTargetSpec;
 
 // Marshal an IDispatch proxy from the target STA thread owning hwnd.
+// Caller and target threads must already have COM initialized via CoInitializeEx.
 // Returns S_OK and an AddRef'd IDispatch* in *ppDisp on success.
 HRESULT __stdcall Bifrost_ConnectByHwnd(
     HWND hwnd,
@@ -41,7 +46,9 @@ HRESULT __stdcall Bifrost_ConnectByHwnd(
     IDispatch** ppDisp
 );
 
-// Locate the main visible top-level window of pid and marshal an IDispatch proxy from its STA thread.
+// Locate the target STA thread of pid (preferring visible main window, falling back to
+// OleMainThreadWndClass for headless STA processes) and marshal an IDispatch proxy.
+// Caller and target threads must already have COM initialized via CoInitializeEx.
 // Returns S_OK and an AddRef'd IDispatch* in *ppDisp on success.
 HRESULT __stdcall Bifrost_ConnectByPid(
     DWORD pid,
