@@ -130,7 +130,7 @@ Built with [Bifrost](https://github.com/zedeeee/Bifrost) by zedeeee (co-engineer
   author  = {zedeeee},
   title   = {{Bifrost}: Minimal x64 Win32 STA COM Apartment Crossing Bridge},
   year    = {2026},
-  version = {0.1.2},
+  version = {0.2.0},
   url     = {https://github.com/zedeeee/Bifrost},
   license = {Apache-2.0},
 }
