@@ -130,7 +130,7 @@ Machine-readable metadata is also provided in [`CITATION.cff`](CITATION.cff) (su
   author  = {zedeeee},
   title   = {{Bifrost}: Minimal x64 Win32 STA COM Apartment Crossing Bridge},
   year    = {2026},
-  version = {0.1.1},
+  version = {0.1.2},
   url     = {https://github.com/zedeeee/Bifrost},
   license = {Apache-2.0}
 }

@@ -1,0 +1,74 @@
+name: build
+
+on:
+  push:
+    branches:
+      - master
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Bifrost64.dll (x64, MinGW-w64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2 (MinGW-w64 UCRT)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc
+
+      - name: Build with MinGW-w64
+        shell: msys2 {0}
+        run: |
+          g++ --version | head -n 1
+          cmd //c 'scripts\build.cmd'
+          test -f build/Bifrost64.dll
+          for sym in Bifrost_ConnectByHwnd Bifrost_ConnectByPid Bifrost_ProbeRefCountByPid Bifrost_GetLastErrorMsg; do
+            objdump -p build/Bifrost64.dll | grep -qw "$sym" || { echo "missing export: $sym"; exit 1; }
+          done
+          ls -l build/Bifrost64.dll
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { "ci-$($env:GITHUB_RUN_NUMBER)-$($env:GITHUB_SHA.Substring(0,7))" }
+          $stage = "dist/Bifrost-$version-win64"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item build/Bifrost64.dll $stage
+          Copy-Item README.md, README.zh-CN.md, LICENSE, NOTICE, CITATION.cff $stage
+          Copy-Item include, bindings, examples $stage -Recurse
+          "$((Get-FileHash "$stage/Bifrost64.dll" -Algorithm SHA256).Hash)  Bifrost64.dll" | Set-Content "$stage/SHA256SUMS.txt"
+          Compress-Archive -Path $stage -DestinationPath "dist/Bifrost-$version-win64.zip" -Force
+          "$((Get-FileHash "dist/Bifrost-$version-win64.zip" -Algorithm SHA256).Hash)  Bifrost-$version-win64.zip" | Set-Content "dist/Bifrost-$version-win64.zip.sha256"
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bifrost-${{ env.VERSION }}-win64
+          path: |
+            build/Bifrost64.dll
+            dist/Bifrost-${{ env.VERSION }}-win64.zip
+            dist/Bifrost-${{ env.VERSION }}-win64.zip.sha256
+          if-no-files-found: error
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notesFile = "docs/releases/$env:GITHUB_REF_NAME.md"
+          if (Test-Path $notesFile) {
+            gh release create "$env:GITHUB_REF_NAME" "dist/Bifrost-$env:VERSION-win64.zip" "dist/Bifrost-$env:VERSION-win64.zip.sha256" --title "Bifrost $env:VERSION" --notes-file $notesFile
+          } else {
+            gh release create "$env:GITHUB_REF_NAME" "dist/Bifrost-$env:VERSION-win64.zip" "dist/Bifrost-$env:VERSION-win64.zip.sha256" --title "Bifrost $env:VERSION" --generate-notes
+          }
