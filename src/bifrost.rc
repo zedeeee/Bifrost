@@ -1,8 +1,8 @@
 #include <winver.h>
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,1,1,0
- PRODUCTVERSION 0,1,1,0
+ FILEVERSION 0,1,2,0
+ PRODUCTVERSION 0,1,2,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS VOS_NT_WINDOWS32
@@ -16,12 +16,12 @@ BEGIN
             VALUE "Comments",         "Apache-2.0 | Co-engineered by zedeeee & Gemini (Antigravity)\0"
             VALUE "CompanyName",      "zedeeee\0"
             VALUE "FileDescription",  "Bifrost x64 STA COM Bridge\0"
-            VALUE "FileVersion",      "0.1.1.0\0"
+            VALUE "FileVersion",      "0.1.2.0\0"
             VALUE "InternalName",     "Bifrost64\0"
             VALUE "LegalCopyright",   "Copyright (c) 2026 zedeeee\0"
             VALUE "OriginalFilename", "Bifrost64.dll\0"
             VALUE "ProductName",      "Bifrost\0"
-            VALUE "ProductVersion",   "0.1.1.0\0"
+            VALUE "ProductVersion",   "0.1.2.0\0"
         END
     END
     BLOCK "VarFileInfo"

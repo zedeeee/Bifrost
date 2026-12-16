@@ -7,6 +7,6 @@ authors:
 repository-code: "https://github.com/zedeeee/Bifrost"
 url: "https://github.com/zedeeee/Bifrost"
 license: Apache-2.0
-version: "0.1.1"
+version: "0.1.2"
 date-released: "2026-12-12"
 abstract: "A minimal x64 Win32 STA COM apartment crossing bridge for acquiring isolated per-instance IDispatch proxies."
