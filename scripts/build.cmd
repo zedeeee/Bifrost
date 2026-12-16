@@ -24,14 +24,19 @@ if %errorlevel%==0 (
     exit /b 0
 )
 
-set "GCC=C:\mingw64\bin\gcc.exe"
-set "GPP=C:\mingw64\bin\g++.exe"
-set "WINDRES=C:\mingw64\bin\windres.exe"
-if not exist "%GPP%" (
-    for /f "delims=" %%i in ('where g++ 2^>nul') do set "GPP=%%i"
-    for /f "delims=" %%i in ('where gcc 2^>nul') do set "GCC=%%i"
-    for /f "delims=" %%i in ('where windres 2^>nul') do set "WINDRES=%%i"
-)
+set "GCC="
+set "GPP="
+set "WINDRES="
+for /f "delims=" %%i in ('where g++ 2^>nul') do if not defined GPP set "GPP=%%i"
+for /f "delims=" %%i in ('where gcc 2^>nul') do if not defined GCC set "GCC=%%i"
+for /f "delims=" %%i in ('where windres 2^>nul') do if not defined WINDRES set "WINDRES=%%i"
+if not defined GPP set "GPP=C:\mingw64\bin\g++.exe"
+if not defined GCC set "GCC=C:\mingw64\bin\gcc.exe"
+if not defined WINDRES set "WINDRES=C:\mingw64\bin\windres.exe"
+
+rem Modern MinGW-w64 CRTs (>= 2022) ship stack-protector support without libssp.a.
+set "SSP_LINK="
+for %%i in ("%GPP%") do if exist "%%~dpi..\lib\libssp.a" set "SSP_LINK=-Wl,-Bstatic -lssp -Wl,-Bdynamic"
 
 if exist "%GPP%" (
     echo [MinGW-w64] Building %OUT% ...
@@ -39,7 +44,7 @@ if exist "%GPP%" (
     if errorlevel 1 exit /b 1
     "%GPP%" -c -O2 -fno-exceptions -fno-rtti -fstack-protector-strong -Wall -Wextra -DUNICODE -D_UNICODE -I"%ROOT%\include" "%SRC%" -o "%OBJ%"
     if errorlevel 1 exit /b 1
-    "%GCC%" -shared -s -static-libgcc "%OBJ%" "%RES%" "%DEF%" -o "%OUT%" -Wl,-Bstatic -lssp -Wl,-Bdynamic -lole32 -luuid -luser32 -ladvapi32 -lkernel32 -lbcrypt -Wl,--dynamicbase,--nxcompat,--high-entropy-va
+    "%GCC%" -shared -s -static-libgcc "%OBJ%" "%RES%" "%DEF%" -o "%OUT%" %SSP_LINK% -lole32 -luuid -luser32 -ladvapi32 -lkernel32 -lbcrypt -Wl,--dynamicbase,--nxcompat,--high-entropy-va
     if errorlevel 1 exit /b 1
     del /q "%OBJ%" "%RES%" 2>nul
     echo [OK] Built %OUT%

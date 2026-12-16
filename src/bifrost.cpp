@@ -1552,7 +1552,7 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID /*lpvReserved*/)
     return TRUE;
 }
 
-__declspec(dllexport) HRESULT __stdcall Bifrost_ConnectByHwnd(
+HRESULT __stdcall Bifrost_ConnectByHwnd(
     HWND hwnd,
     const BifrostTargetSpec* spec,
     DWORD timeoutMs,
@@ -1593,7 +1593,7 @@ __declspec(dllexport) HRESULT __stdcall Bifrost_ConnectByHwnd(
     return MarshalFromWindow(targetHwnd, pid, tid, spec, timeoutMs, ppDisp);
 }
 
-__declspec(dllexport) HRESULT __stdcall Bifrost_ConnectByPid(
+HRESULT __stdcall Bifrost_ConnectByPid(
     DWORD pid,
     const BifrostTargetSpec* spec,
     DWORD timeoutMs,
@@ -1627,7 +1627,7 @@ __declspec(dllexport) HRESULT __stdcall Bifrost_ConnectByPid(
     return MarshalFromWindow(targetHwnd, pid, tid, spec, timeoutMs, ppDisp);
 }
 
-__declspec(dllexport) HRESULT __stdcall Bifrost_ProbeRefCountByPid(
+HRESULT __stdcall Bifrost_ProbeRefCountByPid(
     DWORD pid,
     const BifrostTargetSpec* spec,
     DWORD timeoutMs,
@@ -1673,7 +1673,7 @@ __declspec(dllexport) HRESULT __stdcall Bifrost_ProbeRefCountByPid(
     return hr;
 }
 
-__declspec(dllexport) void __stdcall Bifrost_GetLastErrorMsg(
+void __stdcall Bifrost_GetLastErrorMsg(
     wchar_t* buf,
     int bufLen
 ) {
