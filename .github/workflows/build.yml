@@ -3,7 +3,7 @@ name: build
 on:
   push:
     branches:
-      - test/ci-attestation
+      - master
     tags:
       - 'v*'
   workflow_dispatch:
