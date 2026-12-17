@@ -3,13 +3,15 @@ name: build
 on:
   push:
     branches:
-      - master
+      - test/ci-attestation
     tags:
       - 'v*'
   workflow_dispatch:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build:
@@ -49,6 +51,13 @@ jobs:
           Compress-Archive -Path $stage -DestinationPath "dist/Bifrost-$version-win64.zip" -Force
           "$((Get-FileHash "dist/Bifrost-$version-win64.zip" -Algorithm SHA256).Hash)  Bifrost-$version-win64.zip" | Set-Content "dist/Bifrost-$version-win64.zip.sha256"
           "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            dist/Bifrost-${{ env.VERSION }}-win64.zip
+            build/Bifrost64.dll
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
