@@ -169,7 +169,9 @@ def find_cnext_instances() -> list[tuple[int, int, str]]:
         pid_val = pid.value
         if pid_val == 0:
             return True
-        if pid_val not in candidates and pid_val not in non_target_pids:
+        if pid_val in non_target_pids:
+            return True
+        if pid_val not in candidates:
             if _get_process_basename(pid_val).lower() != "cnext.exe":
                 non_target_pids.add(pid_val)
                 return True
