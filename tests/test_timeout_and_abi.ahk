@@ -7,7 +7,14 @@
 
 ; Generic vendor-neutral ABI, anti-rename integrity, and timeout circuit-breaker test suite
 
-logPath := A_Args.Length >= 1 ? A_Args[1] : (A_ScriptDir . "\..\scratch\test_abi.log")
+HandleFatalError(err, mode) {
+    try FileAppend("[FATAL] " . err.Message . " (file:" . err.File . " line:" . err.Line . ")`r`n", "*", "UTF-8")
+    ExitApp(1)
+    return 1
+}
+OnError(HandleFatalError)
+
+logPath := A_Args.Length >= 1 ? A_Args[1] : (A_ScriptDir . "\..\scratch\test_abi_" . DllCall("GetCurrentProcessId", "UInt") . ".log")
 SplitPath(logPath, , &logDir)
 if !DirExist(logDir)
     DirCreate(logDir)
@@ -15,7 +22,17 @@ try FileDelete(logPath)
 
 Log(msg) {
     global logPath
-    FileAppend(msg . "`r`n", logPath, "UTF-8")
+    line := msg . "`r`n"
+    try FileAppend(line, "*", "UTF-8")
+    loop 5 {
+        try {
+            FileAppend(line, logPath, "UTF-8")
+            break
+        } catch {
+            if (A_Index < 5)
+                Sleep(20)
+        }
+    }
 }
 
 QPC() {

@@ -38,6 +38,77 @@ jobs:
           done
           ls -l build/Bifrost64.dll
 
+      - name: Setup pinned AutoHotkey v2
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $toolsDir = Join-Path $env:RUNNER_TEMP 'bifrost-tools'
+          New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
+          $zipPath = Join-Path $toolsDir 'AutoHotkey_2.0.34.zip'
+          $expectedSha = 'a7e5459aff855adb13a82243921c3d19ac773f2b531ce0bcb0eeacd82e20ee41'
+          Invoke-WebRequest -Uri 'https://github.com/AutoHotkey/AutoHotkey/releases/download/v2.0.34/AutoHotkey_2.0.34.zip' -OutFile $zipPath
+          $actualSha = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualSha -ne $expectedSha) {
+            throw "AutoHotkey_2.0.34.zip SHA-256 mismatch: expected $expectedSha, got $actualSha"
+          }
+          $ahkDir = Join-Path $toolsDir 'ahk'
+          if (Test-Path -Path $ahkDir) { Remove-Item -Recurse -Force -Path $ahkDir }
+          Expand-Archive -Path $zipPath -DestinationPath $ahkDir -Force
+          $ahkExe = Get-ChildItem -Path $ahkDir -Recurse -Filter 'AutoHotkey64.exe' -File | Select-Object -First 1
+          if ($null -eq $ahkExe) {
+            throw 'AutoHotkey64.exe not found in extracted archive'
+          }
+          "AHK64_PATH=$($ahkExe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "AutoHotkey64: $($ahkExe.FullName)"
+
+      - name: Run AHK v2 syntax & offline tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Invoke-Ahk {
+            param(
+              [Parameter(Mandatory = $true)][string[]]$Arguments,
+              [string]$Label = 'ahk'
+            )
+            $outFile = Join-Path $env:RUNNER_TEMP "bifrost-$Label.out.log"
+            $errFile = Join-Path $env:RUNNER_TEMP "bifrost-$Label.err.log"
+            $proc = Start-Process -FilePath $env:AHK64_PATH -ArgumentList $Arguments -Wait -NoNewWindow -PassThru -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+            if (Test-Path -Path $outFile) {
+              $stdout = Get-Content -Path $outFile -Raw -ErrorAction SilentlyContinue
+              if ($stdout) { Write-Host $stdout }
+            }
+            if (Test-Path -Path $errFile) {
+              $stderr = Get-Content -Path $errFile -Raw -ErrorAction SilentlyContinue
+              if ($stderr) { Write-Host $stderr }
+            }
+            if ($proc.ExitCode -ne 0) {
+              throw "AHK command failed ($Label) with exit code $($proc.ExitCode)"
+            }
+          }
+          $syntaxFiles = @(
+            'bindings\ahk\Bifrost.ahk',
+            'tests\test_timeout_and_abi.ahk',
+            'tests\test_ahk_binding_lifecycle.ahk',
+            'tests\test_live_catia_multi_instance.ahk'
+          )
+          foreach ($f in $syntaxFiles) {
+            $label = 'syntax-' + [System.IO.Path]::GetFileName($f)
+            Invoke-Ahk -Label $label -Arguments @('/validate', '/ErrorStdOut=UTF-8', $f)
+          }
+          Invoke-Ahk -Label 'abi' -Arguments @('tests\test_timeout_and_abi.ahk', (Join-Path $env:RUNNER_TEMP 'test_abi.log'))
+          Invoke-Ahk -Label 'lifecycle' -Arguments @('tests\test_ahk_binding_lifecycle.ahk', (Join-Path $env:RUNNER_TEMP 'test_lifecycle.log'))
+
+      - name: Run Python offline tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python --version
+          if ($LASTEXITCODE -ne 0) { throw "python --version failed with exit code $LASTEXITCODE" }
+          python -m py_compile bindings/python/bifrost.py tests/test_python_binding.py tests/test_live_catia_multi_instance.py
+          if ($LASTEXITCODE -ne 0) { throw "py_compile failed with exit code $LASTEXITCODE" }
+          python -m unittest -v tests/test_python_binding.py
+          if ($LASTEXITCODE -ne 0) { throw "unittest failed with exit code $LASTEXITCODE" }
+
       - name: Package
         shell: pwsh
         run: |
