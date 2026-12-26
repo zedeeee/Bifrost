@@ -9,6 +9,13 @@
 ; Outputs structured [PASS]/[FAIL]/[INFO]/[SKIP] lines to StdOut and optional log file.
 ; Never modifies any open CATIA document and never shows a MsgBox/GUI.
 
+HandleFatalError(err, mode) {
+    try FileAppend("[FATAL] " . err.Message . " (file:" . err.File . " line:" . err.Line . ")`r`n", "*", "UTF-8")
+    ExitApp(1)
+    return 1
+}
+OnError(HandleFatalError)
+
 iniPath := A_ScriptDir . "\..\examples\targets.local.ini"
 logPath := A_Args.Length >= 1 ? A_Args[1] : ""
 if (logPath != "") {
@@ -59,8 +66,7 @@ GetCfg(envKey, iniKey, fallback := "") {
 }
 
 EnumerateCnextInstances() {
-    instances := []
-    seen := Map()
+    best := Map()
     for hwnd in WinGetList("ahk_exe CNEXT.exe") {
         if !DllCall("IsWindowVisible", "Ptr", hwnd, "Int")
             continue
@@ -69,13 +75,25 @@ EnumerateCnextInstances() {
         catch {
             continue
         }
-        if (!pid || seen.Has(pid))
+        if (!pid)
             continue
-        seen[pid] := true
         title := ""
         try title := WinGetTitle("ahk_id " . hwnd)
-        instances.Push({ pid: pid, hwnd: hwnd, title: title })
+        score := 0
+        if (DllCall("GetWindow", "Ptr", hwnd, "UInt", 4, "Ptr") == 0)
+            score += 50
+        if ((DllCall("GetWindowLongPtrW", "Ptr", hwnd, "Int", -20, "Ptr") & 0x80) == 0)
+            score += 20
+        if InStr(title, "CATIA")
+            score += 20
+        if (title != "")
+            score += 10
+        if !best.Has(pid) || score > best[pid].score
+            best[pid] := { pid: pid, hwnd: hwnd, title: title, score: score }
     }
+    instances := []
+    for pid, entry in best
+        instances.Push({ pid: entry.pid, hwnd: entry.hwnd, title: entry.title })
     return instances
 }
 
@@ -160,12 +178,22 @@ for inst in instances {
     hwnd := inst.hwnd
     Say("INFO", Format("Instance PID={} HWND={} Title='{}'", pid, hwnd, inst.title))
 
-    ; 1. Read-only probe: probe_refcount(pid) must succeed with clean error state
+    ; 1. Read-only probe: a target factory is either a singleton (hr==0) or a
+    ; per-call COM wrapper factory (hr==0x8007139F ERROR_INVALID_STATE, as in CATIA R27).
+    probeWasWrapper := false
     probe := bridge.probe_refcount(pid, timeoutMs)
-    Check(Format("PID={} probe_refcount succeeds", pid), probe.hr == 0)
-    Check(Format("PID={} get_last_hr(pid)==0 after probe", pid), bridge.get_last_hr(pid) == 0)
-    Check(Format("PID={} get_last_error(pid)=='' after probe", pid), bridge.get_last_error(pid) == "")
-    if (probe.hr != 0) {
+    isSingleton := (probe.hr == 0)
+    isWrapperFactory := (probe.hr == 0x8007139F)
+    Check(Format("PID={} probe_refcount succeeds or reports per-call wrapper factory", pid), isSingleton || isWrapperFactory)
+    if (isSingleton) {
+        Check(Format("PID={} get_last_hr(pid)==0 after probe", pid), bridge.get_last_hr(pid) == 0)
+        Check(Format("PID={} get_last_error(pid)=='' after probe", pid), bridge.get_last_error(pid) == "")
+    } else if (isWrapperFactory) {
+        probeWasWrapper := true
+        Check(Format("PID={} get_last_hr(pid)==0x8007139F after probe", pid), bridge.get_last_hr(pid) == 0x8007139F)
+        Check(Format("PID={} get_last_error(pid)!='' after probe", pid), bridge.get_last_error(pid) != "")
+        Say("INFO", Format("PID={} factory returns per-call COM wrappers (0x8007139F, r1={} r3={})", pid, probe.r1, probe.r3))
+    } else {
         Say("INFO", Format("PID={} probe failed hr=0x{:08X} err='{}'", pid, probe.hr, probe.err))
         continue
     }
@@ -176,6 +204,9 @@ for inst in instances {
     if (!IsObject(catia)) {
         Say("INFO", Format("PID={} get_by_pid failed hr=0x{:08X} err='{}'", pid, bridge.get_last_hr(pid), bridge.get_last_error(pid)))
         continue
+    }
+    if (probeWasWrapper) {
+        Check(Format("PID={} get_by_pid clears prior per-PID probe error", pid), bridge.get_last_hr(pid) == 0 && bridge.get_last_error(pid) == "")
     }
     snap1 := SnapshotCatia(catia)
     if (snap1.err != "")

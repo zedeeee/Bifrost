@@ -81,6 +81,14 @@ user32.GetWindowTextLengthW.restype = ctypes.c_int
 user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 user32.GetWindowTextW.restype = ctypes.c_int
 user32.EnumWindows.restype = wintypes.BOOL
+user32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
+user32.GetWindow.restype = wintypes.HWND
+user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
+user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+
+GW_OWNER = 4
+GWL_EXSTYLE = -20
+WS_EX_TOOLWINDOW = 0x80
 
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
@@ -130,9 +138,26 @@ def _get_process_basename(pid: int) -> str:
         kernel32.CloseHandle(h_proc)
 
 
+def _score_window(hwnd: int, title: str) -> int:
+    score = 0
+    if user32.GetWindow(hwnd, GW_OWNER) == 0:
+        score += 50
+    if (user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) == 0:
+        score += 20
+    if "catia" in title.lower():
+        score += 20
+    if title:
+        score += 10
+    return score
+
+
 def find_cnext_instances() -> list[tuple[int, int, str]]:
-    """Return visible CNEXT.exe instances as [(pid, hwnd, title), ...] sorted by PID."""
-    candidates: dict[int, list[tuple[int, str]]] = {}
+    """Return visible CNEXT.exe instances as [(pid, hwnd, title), ...] sorted by PID.
+
+    Prefers top-level main frame windows (no owner, not a tool window, titled
+    with CATIA) over floating/owned document windows such as an open .stp file.
+    """
+    candidates: dict[int, list[tuple[int, int, str]]] = {}
     non_target_pids: set[int] = set()
 
     @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -152,14 +177,16 @@ def find_cnext_instances() -> list[tuple[int, int, str]]:
         buf = ctypes.create_unicode_buffer(max(0, length) + 1)
         if length > 0:
             user32.GetWindowTextW(hwnd, buf, length + 1)
-        candidates.setdefault(pid_val, []).append((int(hwnd), buf.value))
+        title = buf.value
+        candidates.setdefault(pid_val, []).append(
+            (_score_window(int(hwnd), title), int(hwnd), title)
+        )
         return True
 
     user32.EnumWindows(enum_cb, 0)
     results: list[tuple[int, int, str]] = []
     for pid, windows in sorted(candidates.items()):
-        titled = [entry for entry in windows if entry[1]]
-        hwnd, title = titled[0] if titled else windows[0]
+        _score, hwnd, title = max(windows, key=lambda entry: entry[0])
         results.append((pid, hwnd, title))
     return results
 
@@ -272,6 +299,25 @@ def _run_checks(args, reporter: Reporter, instances: list[tuple[int, int, str]],
             bridge.get_last_error(first_pid) == "" and bridge.get_last_hr(first_pid) == 0,
             f"hr=0x{bridge.get_last_hr(first_pid):08X} err={bridge.get_last_error(first_pid)!r}",
         )
+    except OSError as exc:
+        pid_hr = bridge.get_last_hr(first_pid)
+        if pid_hr == 0x8007139F:
+            reporter.check(
+                "probe_refcount_first_instance",
+                True,
+                f"PID={first_pid} non-singleton per-call wrapper factory hr=0x{pid_hr:08X} ({exc})",
+            )
+            reporter.check(
+                "probe_refcount_wrapper_sets_per_pid_error",
+                bridge.get_last_error(first_pid) != "",
+                f"PID={first_pid} hr=0x{pid_hr:08X} err={bridge.get_last_error(first_pid)!r}",
+            )
+        else:
+            reporter.check(
+                "probe_refcount_first_instance",
+                False,
+                f"PID={first_pid} hr=0x{pid_hr:08X}: {exc}",
+            )
     except Exception as exc:
         reporter.check("probe_refcount_first_instance", False, f"PID={first_pid}: {exc}")
 
@@ -489,9 +535,8 @@ def main(argv=None) -> int:
         print("[INFO] Summary: skipped (enumeration failed)")
         return 2
     if not instances:
-        reporter.info("No visible CNEXT.exe instances found")
-        print("[INFO] Summary: skipped (no visible CNEXT.exe instances)")
-        return 2
+        print("[SKIP] No visible CNEXT.exe instances found")
+        return 0
 
     reporter.info(f"Found {len(instances)} visible CNEXT.exe instance(s)")
     for pid, hwnd, title in instances:
